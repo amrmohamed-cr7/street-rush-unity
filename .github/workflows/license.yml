@@ -11,11 +11,23 @@ jobs:
     steps:
       - name: Install Unity CLI
         uses: Unity-Technologies/setup-unity-cli@v1
-      - name: Sign in (insecure storage) and wait for browser approval
+      - name: Restore stored license if secret exists
+        env:
+          UNITY_STORE_B64: ${{ secrets.UNITY_STORE_B64 }}
+        run: |
+          if [ -n "$UNITY_STORE_B64" ]; then
+            echo "restoring store"
+            echo "$UNITY_STORE_B64" | base64 -d | tar xzf - -C "$HOME"
+            unity license status || true
+          else
+            echo "no stored license"
+          fi
+      - name: Sign in and wait if not licensed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -x
+          if unity license status --format json 2>/dev/null | grep -q '"active": *true'; then echo "ALREADY LICENSED"; exit 0; fi
           rm -f /tmp/login.log
           (unity auth login --insecure-storage > /tmp/login.log 2>&1 &)
           URL=""
@@ -30,21 +42,17 @@ jobs:
             sleep 5
           done
           unity auth status || true
-          cat /tmp/login.log || true
       - name: Activate Unity Personal license
         run: |
           unity license activate --personal --accept-eula --non-interactive || true
           unity license status || true
-      - name: Dump credential + license files
+      - name: Package store
         run: |
-          mkdir -p /tmp/dump
-          find "$HOME" -newermt '-15 minutes' -type f \( -path '*unity*' -o -path '*Unity*' \) -printf '%s %p\n' 2>/dev/null | sort -rn | head -40
-          for d in "$HOME/.config/unity3d" "$HOME/.local/share/unity3d" "$HOME/.config/unityhub" "$HOME/.unity"; do
-            if [ -d "$d" ]; then mkdir -p "/tmp/dump/$(basename $(dirname $d))_$(basename $d)"; cp -r "$d"/* "/tmp/dump/$(basename $(dirname $d))_$(basename $d)/" 2>/dev/null || true; fi
-          done
-          find /tmp/dump -type f | head -40
+          mkdir -p /tmp/out
+          tar czf /tmp/out/unity-store.tar.gz -C "$HOME" .config/unity3d .config/unityhub 2>/dev/null || true
+          ls -l /tmp/out
       - uses: actions/upload-artifact@v4
         with:
           name: unity-store
-          path: /tmp/dump/
-          if-no-files-found: warn
+          path: /tmp/out/unity-store.tar.gz
+          if-no-files-found: error
