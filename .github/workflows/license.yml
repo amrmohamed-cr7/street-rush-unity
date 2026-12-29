@@ -1,6 +1,9 @@
 name: Unity license setup
 on:
   workflow_dispatch:
+permissions:
+  issues: write
+  contents: read
 jobs:
   license:
     runs-on: ubuntu-latest
@@ -9,6 +12,8 @@ jobs:
       - name: Install Unity CLI
         uses: Unity-Technologies/setup-unity-cli@v1
       - name: Sign in and wait for browser approval
+        env:
+          ISSUE: "1"
         run: |
           rm -f /tmp/login.log
           nohup unity auth login > /tmp/login.log 2>&1 &
@@ -19,7 +24,7 @@ jobs:
             sleep 2
           done
           echo "::notice title=UNITY_SIGNIN_URL::$URL"
-          echo "$URL" > /tmp/signin_url.txt
+          curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json"             https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments             -d "$(jq -n --arg b "$URL" '{body:$b}')" > /dev/null || true
           for i in $(seq 1 72); do
             if unity auth status --format json 2>/dev/null | grep -q '"loggedIn": *true'; then echo "SIGNED IN after $((i*5))s"; break; fi
             sleep 5
@@ -39,7 +44,3 @@ jobs:
           name: unity-license
           path: /tmp/lic/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        with:
-          name: signin-url
-          path: /tmp/signin_url.txt
