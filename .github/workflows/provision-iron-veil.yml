@@ -1,0 +1,20 @@
+name: Provision Unity credential store
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the Unity credential store into the Iron Veil repository secret
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          STORE: ${{ secrets.UNITY_STORE_B64 }}
+        run: |
+          if [ -z "$STORE" ]; then echo "source secret is empty"; exit 1; fi
+          printf '%s' "$STORE" | gh secret set UNITY_STORE_B64 --repo amrmohamed-cr7/operation-iron-veil
+          echo "copied store of $(printf '%s' "$STORE" | wc -c) base64 bytes"
