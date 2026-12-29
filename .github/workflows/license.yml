@@ -11,39 +11,40 @@ jobs:
     steps:
       - name: Install Unity CLI
         uses: Unity-Technologies/setup-unity-cli@v1
-      - name: Sign in and wait for browser approval
+      - name: Sign in (insecure storage) and wait for browser approval
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -x
           rm -f /tmp/login.log
-          (unity auth login > /tmp/login.log 2>&1 &)
+          (unity auth login --insecure-storage > /tmp/login.log 2>&1 &)
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -o 'https://services.api.unity.com/app-linking[^ ]*' /tmp/login.log | head -1 || true)
             if [ -n "$URL" ]; then break; fi
             sleep 2
           done
-          echo "captured URL: $URL"
-          echo "SIGNIN_URL: $URL" >> "$GITHUB_STEP_SUMMARY"
           gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "$URL" || echo "comment failed"
           for i in $(seq 1 72); do
             if unity auth status --format json 2>/dev/null | grep -q '"loggedIn": *true'; then echo "SIGNED IN after $((i*5))s"; break; fi
             sleep 5
           done
           unity auth status || true
-          echo "--- login log ---"; cat /tmp/login.log || true
+          cat /tmp/login.log || true
       - name: Activate Unity Personal license
         run: |
           unity license activate --personal --accept-eula --non-interactive || true
           unity license status || true
-      - name: Collect license file
+      - name: Dump credential + license files
         run: |
-          mkdir -p /tmp/lic
-          find "$HOME" -name 'Unity_lic.ulf' -exec cp {} /tmp/lic/ \; 2>/dev/null || true
-          ls -l /tmp/lic
+          mkdir -p /tmp/dump
+          find "$HOME" -newermt '-15 minutes' -type f \( -path '*unity*' -o -path '*Unity*' \) -printf '%s %p\n' 2>/dev/null | sort -rn | head -40
+          for d in "$HOME/.config/unity3d" "$HOME/.local/share/unity3d" "$HOME/.config/unityhub" "$HOME/.unity"; do
+            if [ -d "$d" ]; then mkdir -p "/tmp/dump/$(basename $(dirname $d))_$(basename $d)"; cp -r "$d"/* "/tmp/dump/$(basename $(dirname $d))_$(basename $d)/" 2>/dev/null || true; fi
+          done
+          find /tmp/dump -type f | head -40
       - uses: actions/upload-artifact@v4
         with:
-          name: unity-license
-          path: /tmp/lic/
+          name: unity-store
+          path: /tmp/dump/
           if-no-files-found: warn
