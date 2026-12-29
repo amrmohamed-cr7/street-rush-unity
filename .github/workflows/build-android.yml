@@ -1,6 +1,9 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+permissions:
+  issues: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -23,28 +26,41 @@ jobs:
         env:
           UNITY_STORE_B64: ${{ secrets.UNITY_STORE_B64 }}
         run: |
-          echo "$UNITY_STORE_B64" | base64 -d | tar xzf - -C "$HOME"
+          echo "$UNITY_STORE_B64" | base64 -d | tar xzf - -C "$HOME" || true
           unity license status || true
-          unity auth status || true
       - name: Install Unity 6000.0.64f1 with Android support
         run: |
           unity install 6000.0.64f1 -m android --accept-eula --non-interactive -y
           df -h /
-      - name: Diagnose editor
+      - name: Ensure Unity sign-in
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -x
-          EDITOR="$HOME/Unity/Hub/Editor/6000.0.64f1/Editor/Unity"
-          echo "EDITOR=$EDITOR" >> $GITHUB_ENV
-          ls -l "$EDITOR" || true
-          "$EDITOR" -version || true
-          ldd "$EDITOR" 2>&1 | grep -i 'not found' || true
+          if unity auth status --format json 2>/dev/null | grep -q '"loggedIn": *true'; then echo "ALREADY SIGNED IN"; exit 0; fi
+          rm -f /tmp/login.log
+          (unity auth login --insecure-storage > /tmp/login.log 2>&1 &)
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -o 'https://services.api.unity.com/app-linking[^ ]*' /tmp/login.log | head -1 || true)
+            if [ -n "$URL" ]; then break; fi
+            sleep 2
+          done
+          gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "$URL" || echo "comment failed"
+          for i in $(seq 1 72); do
+            if unity auth status --format json 2>/dev/null | grep -q '"loggedIn": *true'; then echo "SIGNED IN after $((i*5))s"; break; fi
+            sleep 5
+          done
+          unity auth status || true
+          unity license activate --personal --accept-eula --non-interactive || true
+          unity license status || true
       - name: Build APK
         run: |
-          set -x
+          set -o pipefail
+          EDITOR="$HOME/Unity/Hub/Editor/6000.0.64f1/Editor/Unity"
           time "$EDITOR" -batchmode -nographics -quit \
             -projectPath "$GITHUB_WORKSPACE" \
             -executeMethod BuildScript.Build \
-            -logFile - 2>&1 | tail -60
+            -logFile - 2>&1 | tail -80
           ls -l build/ || true
       - uses: actions/upload-artifact@v4
         if: always()
