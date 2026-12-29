@@ -25,6 +25,7 @@ jobs:
         run: |
           echo "$UNITY_STORE_B64" | base64 -d | tar xzf - -C "$HOME"
           unity license status || true
+          unity auth status || true
       - name: Install Unity 6000.0.64f1 with Android support
         run: |
           unity install 6000.0.64f1 -m android --accept-eula --non-interactive -y
