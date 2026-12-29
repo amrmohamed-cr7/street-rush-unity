@@ -13,23 +13,26 @@ jobs:
         uses: Unity-Technologies/setup-unity-cli@v1
       - name: Sign in and wait for browser approval
         env:
-          ISSUE: "1"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -x
           rm -f /tmp/login.log
-          nohup unity auth login > /tmp/login.log 2>&1 &
+          (unity auth login > /tmp/login.log 2>&1 &)
           URL=""
           for i in $(seq 1 30); do
             URL=$(grep -o 'https://services.api.unity.com/app-linking[^ ]*' /tmp/login.log | head -1 || true)
             if [ -n "$URL" ]; then break; fi
             sleep 2
           done
-          echo "::notice title=UNITY_SIGNIN_URL::$URL"
-          curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json"             https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments             -d "$(jq -n --arg b "$URL" '{body:$b}')" > /dev/null || true
+          echo "captured URL: $URL"
+          echo "SIGNIN_URL: $URL" >> "$GITHUB_STEP_SUMMARY"
+          gh issue comment 1 --repo "$GITHUB_REPOSITORY" --body "$URL" || echo "comment failed"
           for i in $(seq 1 72); do
             if unity auth status --format json 2>/dev/null | grep -q '"loggedIn": *true'; then echo "SIGNED IN after $((i*5))s"; break; fi
             sleep 5
           done
           unity auth status || true
+          echo "--- login log ---"; cat /tmp/login.log || true
       - name: Activate Unity Personal license
         run: |
           unity license activate --personal --accept-eula --non-interactive || true
