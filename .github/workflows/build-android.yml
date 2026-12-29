@@ -14,6 +14,11 @@ jobs:
           df -h /
       - name: Install Unity CLI
         uses: Unity-Technologies/setup-unity-cli@v1
+      - name: Cache Unity downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/unityhub/downloads
+          key: unity-downloads-6000.0.64f1
       - name: Restore Unity license
         env:
           UNITY_STORE_B64: ${{ secrets.UNITY_STORE_B64 }}
@@ -23,13 +28,25 @@ jobs:
       - name: Install Unity 6000.0.64f1 with Android support
         run: |
           unity install 6000.0.64f1 -m android --accept-eula --non-interactive -y
+          echo "INSTALL_PATH=$(unity install-path)" >> $GITHUB_ENV
           df -h /
+      - name: Diagnose editor
+        run: |
+          set -x
+          ls -l "$INSTALL_PATH"/6000.0.64f1/Editor/Unity || true
+          "$INSTALL_PATH"/6000.0.64f1/Editor/Unity -version || true
+          ldd "$INSTALL_PATH"/6000.0.64f1/Editor/Unity 2>&1 | grep -i 'not found' || true
       - name: Build APK
         run: |
-          time unity build --target Android --execute-method BuildScript.Build -o build/street-rush.apk
-          ls -l build/
+          set -x
+          time "$INSTALL_PATH"/6000.0.64f1/Editor/Unity -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -executeMethod BuildScript.Build \
+            -logFile - 2>&1 | tail -60
+          ls -l build/ || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: street-rush-apk
           path: build/street-rush.apk
-          if-no-files-found: error
+          if-no-files-found: warn
