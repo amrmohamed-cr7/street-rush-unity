@@ -35,7 +35,7 @@ public static class BuildScript
         PlayerSettings.productName = "Street Rush";
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.amr.streetrush");
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
-        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel22;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel23;
 
         Directory.CreateDirectory("build");
         var opts = new BuildPlayerOptions
